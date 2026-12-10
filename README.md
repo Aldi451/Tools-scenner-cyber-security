@@ -2,7 +2,7 @@
 
 **SecScan Lite** adalah alat self-assessment keamanan website berbasis PHP. Antarmuka dijalankan di `index.html`, sedangkan pemeriksaan dan verifikasi domain dilakukan oleh `api.php`. Alat ini dirancang untuk pemeriksaan awal yang ringan dan non-destruktif—bukan pengganti pentest profesional.
 
-> **Gunakan hanya pada domain milik sendiri atau domain yang izinnya sudah Anda dapatkan.** SecScan meminta bukti kepemilikan sebelum scan. Jangan menonaktifkan verifikasi pada hosting publik.
+> **Gunakan hanya pada domain milik sendiri atau domain yang izinnya sudah Anda dapatkan.** Kolom Access key dihapus agar pemakaian lebih sederhana, tetapi verifikasi kepemilikan tetap wajib. Memasukkan domain saja tidak membuka scan untuk situs pihak lain.
 
 ## Yang diperbaiki di repositori ini
 
@@ -76,7 +76,7 @@ php -S 127.0.0.1:8000
 
 Buka `http://127.0.0.1:8000`. Server lokal hanya melayani antarmuka SecScan; domain target tetap harus dapat diakses publik dan harus lolos verifikasi kepemilikan.
 
-> `config.local.php` sengaja diabaikan oleh Git. Jangan menambahkan secret atau access key ke commit maupun membagikannya.
+> `config.local.php` sengaja diabaikan oleh Git. Jangan menambahkan secret ke commit atau membagikannya. Secret ini untuk tanda tangan token/tiket server, bukan untuk dimasukkan ke halaman web.
 
 ## Deploy ke InfinityFree
 
@@ -98,12 +98,10 @@ declare(strict_types=1);
 
 return [
     'secret' => 'GANTI_DENGAN_OUTPUT_64_HEX',
-    'require_verify' => true,
-    'access_key' => '',
 ];
 ```
 
-`access_key` boleh dikosongkan, tetapi untuk instance publik sebaiknya diisi dengan frasa acak yang panjang. Jika diisi, masukkan nilai yang sama pada kolom **Access key** di halaman SecScan. **Biarkan `require_verify` bernilai `true`.**
+Tidak ada Access key untuk diisi di UI. `secret` hanya digunakan backend untuk membuat token/tiket bertanda tangan. Jika `config.local.php` lama masih memuat `access_key` atau `require_verify`, baris itu boleh dihapus; verifikasi kepemilikan tetap wajib di backend. Kewajiban izin tertulis untuk target pihak lain tetap berlaku.
 
 ### 2. Unggah file ke document root
 
@@ -130,7 +128,7 @@ Pastikan folder `data/` dapat ditulis PHP. Izin `755` biasanya cukup; hindari `7
 
 Buka `https://domain-anda/`. Jika konfigurasi belum siap, API akan menampilkan pesan JSON yang meminta Anda membuat `config.local.php` atau memperbaiki secret. Jika membuka `https://domain-anda/api.php` langsung menghasilkan JSON `Aksi tidak dikenal`, endpoint PHP merespons; untuk memakai tool, kembali ke halaman utama.
 
-Gunakan HTTPS pada domain SecScan, terutama jika Anda mengaktifkan access key. Jika InfinityFree atau lapisan keamanan hosting mengembalikan 403/timeout, cek log/pengaturan hosting dan pastikan request POST ke `api.php` tidak diblokir.
+Gunakan HTTPS pada domain SecScan dan target. Jika InfinityFree atau lapisan keamanan hosting mengembalikan 403/timeout, cek log/pengaturan hosting dan pastikan request POST ke `api.php` tidak diblokir.
 
 ### Catatan khusus InfinityFree
 
@@ -186,8 +184,9 @@ Snippet `.htaccess`/DNS yang dihasilkan adalah **saran**, bukan perubahan otomat
 
 ## Keamanan dan batas penggunaan
 
-- Pertahankan `require_verify = true` pada hosting publik dan gunakan access key bila instance dapat diakses umum.
+- API selalu mewajibkan bukti kepemilikan file/DNS sebelum membuat tiket scan; tidak ada mode scan hanya dengan memasukkan domain.
+- Pada instance publik, hapus file verifikasi atau record TXT setelah scan agar bukti sementara tidak dapat dipakai ulang oleh pengunjung lain.
 - Jangan menaruh konfigurasi rahasia di web yang dapat diunduh; `.htaccess` juga melindungi akses langsung ke file konfigurasi.
-- Jika secret pernah terbuka, ganti secret di `config.local.php` dan jangan lanjut memakai konfigurasi yang bocor.
-- Patuhi aturan penyedia hosting dan dapatkan izin tertulis sebelum menguji domain milik pihak lain.
+- Jika secret pernah terbuka, ganti secret di `config.local.php` dan pasang ulang bukti verifikasi dengan token baru.
+- Patuhi aturan penyedia hosting dan dapatkan izin tertulis sebelum menguji domain milik pihak lain. Bukti teknis kepemilikan bukan pengganti izin untuk pentest.
 - PDF `anggaran.page.gd-security-assessment.pdf` di repositori adalah contoh laporan. Periksa isinya sebelum membagikan atau memublikasikan ulang karena laporan keamanan dapat memuat informasi sensitif.

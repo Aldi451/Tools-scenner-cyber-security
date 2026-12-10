@@ -593,21 +593,19 @@ if(!is_dir(DATA_DIR)||!is_writable(DATA_DIR)){
 if(!function_exists('curl_init')||!function_exists('curl_multi_init')){
   out(['ok'=>false,'error'=>'Ekstensi PHP cURL tidak aktif. Aktifkan cURL pada pengaturan PHP hosting lalu muat ulang halaman.'],503);
 }
-$needKey=fn()=>($CFG['access_key']??'')!==''&&!hash_equals((string)$CFG['access_key'],(string)($in['key']??''));
-
 if($act==='start'){
-  if($needKey()) out(['ok'=>false,'error'=>'Access key salah.']);
   if(!rl('s|'.cip(),30,3600)) out(['ok'=>false,'error'=>'Terlalu banyak permintaan.'],429);
   $d=norm_domain((string)($in['domain']??'')); if(!$d) out(['ok'=>false,'error'=>'Domain tidak valid.']);
-  out(['ok'=>true,'domain'=>$d,'token'=>tok($d),'verify'=>(bool)$CFG['require_verify']]);
+  out(['ok'=>true,'domain'=>$d,'token'=>tok($d)]);
 }
 if($act==='verify'){
-  if($needKey()) out(['ok'=>false,'error'=>'Access key salah.']);
+  // Verifikasi kepemilikan wajib untuk setiap target; config lokal tidak dapat menonaktifkannya.
   $d=norm_domain((string)($in['domain']??'')); if(!$d) out(['ok'=>false,'error'=>'Domain tidak valid.']);
   if(!rl('v|'.cip(),15,3600)) out(['ok'=>false,'error'=>'Terlalu banyak percobaan verifikasi.'],429);
   try{
     if(!pub_ip($d)) out(['ok'=>false,'error'=>'Domain tidak resolve ke IP publik.']);
-    if($CFG['require_verify']){ $v=verify_owner($d); if(!$v['ok']) out(['ok'=>false,'error'=>'Verifikasi gagal: '.$v['why']]); }
+    $v=verify_owner($d);
+    if(!$v['ok']) out(['ok'=>false,'error'=>'Verifikasi gagal: '.$v['why']]);
   }catch(Throwable $e){
     error_log('SecScan verification error: '.$e->getMessage());
     out(['ok'=>false,'error'=>'Server gagal menyelesaikan verifikasi. Periksa cURL, DNS/koneksi keluar, dan PHP error log.'],500);

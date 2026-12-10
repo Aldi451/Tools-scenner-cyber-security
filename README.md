@@ -176,6 +176,7 @@ Snippet `.htaccess`/DNS yang dihasilkan adalah **saran**, bukan perubahan otomat
 |---|---|
 | API mengeluhkan konfigurasi belum siap | Salin `config.example.php` menjadi `config.local.php`; pastikan `secret` tepat 64 karakter heksadesimal. |
 | `data/` tidak dapat ditulis | Pastikan folder `data/` ada di samping `api.php` dan dapat ditulis oleh PHP; mulai dengan izin `755`. |
+| Token tampil, tetapi verifikasi bermasalah | `config.local.php` hanya mengatur scanner; bukti verifikasi adalah file `secscan-<token>.txt` di root **hostname target** atau DNS TXT yang tampil di UI. Pastikan ekstensi cURL aktif. |
 | Verifikasi file gagal | File harus berada di root publik **hostname target** dan namanya/isinya harus sama dengan yang tampil di UI. Coba hostname yang benar-benar melayani website. |
 | Domain tidak resolve / target ditolak | Pastikan hostname memiliki record A menuju IPv4 publik; target IPv6-only belum didukung. |
 | Verifikasi DNS gagal | Periksa host dan nilai TXT; tunggu propagasi DNS, lalu ulangi. |

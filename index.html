@@ -37,7 +37,6 @@ th{font-size:11px;text-transform:uppercase;color:var(--mu);background:#0b1426}td
   <b>1 · Target (hanya domain milik Anda)</b>
   <p class="legal">Tool ini hanya boleh dipakai pada aset yang Anda miliki atau berwenang untuk diuji. Kepemilikan diverifikasi sebelum scan dimulai.</p>
   <input id="domain" placeholder="contoh: anggaran.page.gd">
-  <input id="key" placeholder="Access key (jika diaktifkan)" type="password">
   <button id="bStart">Generate Token</button>
   <div id="tokbox" class="hide" style="margin-top:14px">
     <p><b>2 · Buktikan kepemilikan</b> — pilih salah satu:</p>
@@ -86,7 +85,7 @@ async function api(action,p={}){
 }
 $('#bStart').onclick=async()=>{
   try{
-    const r=await api('start',{domain:$('#domain').value,key:$('#key').value});
+    const r=await api('start',{domain:$('#domain').value});
     if(!r.ok) return alert(r.error);
     DOM=r.domain;TOK=r.token;
     $('#fname').textContent='secscan-'+TOK+'.txt';$('#ftok').textContent=TOK;
@@ -97,7 +96,7 @@ $('#bStart').onclick=async()=>{
 $('#bVerify').onclick=async()=>{
   $('#vmsg').textContent='Memverifikasi…';$('#bVerify').disabled=true;
   try{
-    const r=await api('verify',{domain:DOM,key:$('#key').value});
+    const r=await api('verify',{domain:DOM});
     if(!r.ok){$('#vmsg').textContent='❌ '+r.error;$('#bVerify').disabled=false;return}
     TICKET=r.ticket;PLAN=r.plan;$('#vmsg').textContent='✔ Terverifikasi';
     scan();

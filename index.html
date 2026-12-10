@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecScan Lite · Adversarial Exposure Validator</title>
+<style>
+:root{--bg:#0b1220;--card:#111a2e;--bd:#22304d;--tx:#e5ecf8;--mu:#8da0c0;--ok:#22c55e;--wa:#f59e0b;--fa:#ef4444;--in:#38bdf8;--ac:#3b82f6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:14px/1.5 system-ui,Segoe UI,Roboto,sans-serif}
+.wrap{max-width:1100px;margin:0 auto;padding:20px}
+h1{font-size:22px;margin:0}h1 small{display:block;color:var(--mu);font-weight:400;font-size:13px;margin-top:4px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:16px;margin:16px 0}
+input{background:#0a1426;border:1px solid var(--bd);color:var(--tx);padding:10px 12px;border-radius:8px;min-width:260px}
+button{background:var(--ac);color:#fff;border:0;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:600}
+button.sec{background:#1e2c49}button:disabled{opacity:.5;cursor:not-allowed}
+code,pre{background:#0a1426;border:1px solid var(--bd);border-radius:6px;padding:2px 6px;font-family:ui-monospace,Consolas,monospace;font-size:12.5px;word-break:break-all}
+pre{padding:10px;white-space:pre-wrap;overflow:auto}
+.mu{color:var(--mu)}.hide{display:none}
+.bar{height:10px;background:#0a1426;border-radius:99px;overflow:hidden}.bar>i{display:block;height:100%;width:0;background:var(--ac);transition:width .3s}
+.sum{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+.ring{width:130px;height:130px;border-radius:50%;display:grid;place-items:center}
+.ring>div{width:100px;height:100px;border-radius:50%;background:var(--card);display:grid;place-items:center;text-align:center}
+.ring b{font-size:34px;line-height:1}.ring span{font-size:12px;color:var(--mu)}
+.pill{padding:6px 12px;border-radius:99px;background:#0a1426;border:1px solid var(--bd)}
+details{margin:14px 0;border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+summary{cursor:pointer;padding:10px 14px;background:#0e1830;font-weight:700}.cnt{float:right;font-weight:400;color:var(--mu);font-size:12px}
+table{width:100%;border-collapse:collapse}th,td{padding:8px 10px;border-top:1px solid var(--bd);text-align:left;vertical-align:top}
+th{font-size:11px;text-transform:uppercase;color:var(--mu);background:#0b1426}td.mu{font-size:12px}
+.b{padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}
+.PASS{background:#14532d;color:#86efac}.WARN{background:#78350f;color:#fcd34d}.FAIL{background:#7f1d1d;color:#fca5a5}.INFO{background:#0c4a6e;color:#7dd3fc}
+.fix{color:var(--in);font-size:12px;margin-top:3px}
+.legal{font-size:12px;color:var(--mu)}
+@media print{body{background:#fff;color:#000}.card,details,summary,th{background:#fff!important;color:#000!important;border-color:#bbb!important}.noprint{display:none!important}
+ details{break-inside:avoid}.ring>div{background:#fff}.mu,.fix,.legal{color:#444!important}}
+</style></head><body><div class="wrap">
+<h1>SecScan Lite — Adversarial Exposure Validator<small>Asesmen keamanan non-destruktif · MITRE ATT&CK · OWASP ASVS · NIST SP 800-52r2 · RFC 9116</small></h1>
+
+<div class="card noprint" id="c1">
+  <b>1 · Target (hanya domain milik Anda)</b>
+  <p class="legal">Tool ini hanya boleh dipakai pada aset yang Anda miliki atau berwenang untuk diuji. Kepemilikan diverifikasi sebelum scan dimulai.</p>
+  <input id="domain" placeholder="contoh: anggaran.page.gd">
+  <input id="key" placeholder="Access key (jika diaktifkan)" type="password">
+  <button id="bStart">Generate Token</button>
+  <div id="tokbox" class="hide" style="margin-top:14px">
+    <p><b>2 · Buktikan kepemilikan</b> — pilih salah satu:</p>
+    <p><b>A.</b> Buat file <code id="fname"></code> di root website (<code>htdocs/</code>), isi <u>persis</u> hanya token ini:<br><code id="ftok"></code></p>
+    <p><b>B.</b> Atau tambahkan DNS TXT <code id="dnsn"></code> = <code id="dnsv"></code></p>
+    <button id="bVerify">Verifikasi &amp; Mulai Scan</button> <span id="vmsg" class="mu"></span>
+  </div>
+</div>
+
+<div class="card hide" id="prog"><div id="plabel" class="mu">Menyiapkan…</div><div class="bar"><i id="pbar"></i></div></div>
+
+<div id="report" class="hide">
+  <div class="card">
+    <div class="mu" style="font-size:12px">OFFICIAL SYSTEM SECURITY ASSESSMENT REPORT</div>
+    <div class="sum" style="margin-top:10px">
+      <div class="ring" id="ring"><div><div><b id="grade">-</b><br><span id="score">-</span></div></div></div>
+      <div>
+        <div><b>Target:</b> <span id="tgt"></span></div>
+        <div class="mu"><b>Waktu:</b> <span id="ts"></span></div>
+        <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap" id="pills"></div>
+      </div>
+    </div>
+  </div>
+  <div class="card"><b>Prioritas Perbaikan</b><ol id="top"></ol></div>
+  <div id="sections"></div>
+  <div class="card" id="snipcard"><b>Snippet Hardening Otomatis</b> <span class="mu">(.htaccess / DNS) — uji dulu di staging; CSP bisa memutus script inline</span><pre id="snip"></pre></div>
+  <div class="card noprint">
+    <button id="bPrint">Cetak / Simpan PDF</button> <button class="sec" id="bJson">Unduh JSON</button> <button class="sec" id="bCopy">Salin snippet</button>
+    <p class="legal">Cakupan: pengecekan pasif &amp; probe non-destruktif. Tidak dijalankan: eksploitasi SQLi/XSS aktif, uji alg:none JWT, prototype pollution, jailbreak prompt AI — lakukan lewat pentest terotorisasi. Port non-80/443 bisa tampak “tertutup” bila hosting scanner membatasi koneksi keluar.</p>
+  </div>
+</div>
+</div>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let DOM='',TOK='',TICKET='',PLAN=[],RES=[];
+async function api(action,p={}){
+  const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...p})});
+  const t=await r.text();
+  try{return JSON.parse(t)}catch(e){throw new Error('Respons non-JSON (timeout / challenge anti-bot hosting): '+t.slice(0,100))}
+}
+$('#bStart').onclick=async()=>{
+  const r=await api('start',{domain:$('#domain').value,key:$('#key').value});
+  if(!r.ok) return alert(r.error);
+  DOM=r.domain;TOK=r.token;
+  $('#fname').textContent='secscan-'+TOK+'.txt';$('#ftok').textContent=TOK;
+  $('#dnsn').textContent='_secscan.'+DOM;$('#dnsv').textContent='secscan-verify='+TOK;
+  $('#tokbox').classList.remove('hide');
+};
+$('#bVerify').onclick=async()=>{
+  $('#vmsg').textContent='Memverifikasi…';$('#bVerify').disabled=true;
+  try{
+    const r=await api('verify',{domain:DOM,key:$('#key').value});
+    if(!r.ok){$('#vmsg').textContent='❌ '+r.error;$('#bVerify').disabled=false;return}
+    TICKET=r.ticket;PLAN=r.plan;$('#vmsg').textContent='✔ Terverifikasi';
+    scan();
+  }catch(e){$('#vmsg').textContent='❌ '+e.message;$('#bVerify').disabled=false}
+};
+async function scan(){
+  RES=[];$('#prog').classList.remove('hide');$('#report').classList.add('hide');
+  for(let i=0;i<PLAN.length;i++){
+    const s=PLAN[i];
+    $('#plabel').textContent=`(${i+1}/${PLAN.length}) ${s.l}`;$('#pbar').style.width=(i/PLAN.length*100)+'%';
+    try{
+      const r=await api('run',{ticket:TICKET,m:s.m,a:s.a});
+      if(r.ok) RES.push(...r.items);
+      else RES.push({id:'ERR',title:s.l,grp:'IV. Atomic Probes (Non-Destruktif)',st:'INFO',detail:r.error,w:0});
+    }catch(e){RES.push({id:'ERR',title:s.l,grp:'IV. Atomic Probes (Non-Destruktif)',st:'INFO',detail:e.message,w:0})}
+    render(false);
+  }
+  $('#pbar').style.width='100%';$('#plabel').textContent='Selesai.';$('#bVerify').disabled=false;render(true);
+}
+function calc(){let g=0,m=0;RES.forEach(x=>{if(x.st==='INFO'||!x.w)return;m+=x.w;g+=x.st==='PASS'?x.w:x.st==='WARN'?x.w*.5:0});return m?Math.round(g/m*1000)/10:0}
+const gradeOf=s=>s>=90?['A','#22c55e']:s>=75?['B','#84cc16']:s>=60?['C','#f59e0b']:s>=40?['D','#f97316']:['F','#ef4444'];
+function render(final){
+  $('#report').classList.remove('hide');
+  const sc=calc(),[g,col]=gradeOf(sc),cnt=k=>RES.filter(x=>x.st===k).length;
+  $('#grade').textContent=g;$('#grade').style.color=col;$('#score').textContent=sc+' / 100';
+  $('#ring').style.background=`conic-gradient(${col} ${sc}%,#1e293b 0)`;
+  $('#tgt').textContent=DOM;$('#ts').textContent=new Date().toLocaleString('id-ID')+' WIB';
+  $('#pills').innerHTML=['PASS','WARN','FAIL','INFO'].map(k=>`<span class="pill"><span class="b ${k}">${k}</span> ${cnt(k)}</span>`).join('');
+  const top=RES.filter(x=>x.st==='FAIL'||x.st==='WARN').sort((a,b)=>(b.w*(b.st==='FAIL'?1:.5))-(a.w*(a.st==='FAIL'?1:.5))).slice(0,8);
+  $('#top').innerHTML=top.map(x=>`<li><b>${esc(x.title)}</b> <span class="b ${x.st}">${x.st}</span> — ${esc(x.detail)}${x.fix?`<div class="fix">↳ ${esc(x.fix)}</div>`:''}</li>`).join('')||'<li>Tidak ada temuan prioritas 🎉</li>';
+  const groups=[...new Set(RES.map(x=>x.grp))].sort();let h='';
+  for(const gp of groups){
+    const it=RES.filter(x=>x.grp===gp),c=k=>it.filter(x=>x.st===k).length;
+    h+=`<details open><summary>${esc(gp)}<span class="cnt">${c('PASS')} pass · ${c('WARN')} warn · ${c('FAIL')} fail · ${c('INFO')} info</span></summary><table><thead><tr><th>ID</th><th>Kontrol</th><th>TTP / Standar</th><th>Status</th><th>Hasil</th></tr></thead><tbody>`;
+    for(const x of it) h+=`<tr><td>${esc(x.id)}</td><td>${esc(x.title)}</td><td class="mu">${esc(x.ttp)}</td><td><span class="b ${esc(x.st)}">${esc(x.st)}</span></td><td>${esc(x.detail)}${x.fix&&(x.st==='FAIL'||x.st==='WARN')?`<div class="fix">↳ ${esc(x.fix)}</div>`:''}</td></tr>`;
+    h+='</tbody></table></details>';
+  }
+  $('#sections').innerHTML=h;
+  if(final) $('#snip').textContent=snippet();
+}
+function snippet(){
+  const bad=id=>RES.some(x=>x.id===id&&(x.st==='FAIL'||x.st==='WARN')),L=[];
+  if(bad('HDR-02'))L.push('Header always set Strict-Transport-Security "max-age=31536000; includeSubDomains"');
+  if(bad('HDR-03'))L.push('Header always set X-Frame-Options "SAMEORIGIN"');
+  if(bad('HDR-05'))L.push('Header always set X-Content-Type-Options "nosniff"');
+  if(bad('HDR-06')){L.push('Header always set Referrer-Policy "strict-origin-when-cross-origin"');L.push('Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"')}
+  if(bad('HDR-07')){L.push('Header always set Cross-Origin-Opener-Policy "same-origin"');L.push('Header always set Cross-Origin-Resource-Policy "same-origin"')}
+  if(bad('HDR-04'))L.push('# Mulai dari Report-Only, lalu ganti ke Content-Security-Policy setelah teruji\nHeader always set Content-Security-Policy-Report-Only "default-src \'self\'; img-src \'self\' data:; object-src \'none\'; base-uri \'self\'; frame-ancestors \'self\'"');
+  let o='';
+  if(L.length)o+='# ===== .htaccess =====\n<IfModule mod_headers.c>\n'+L.join('\n')+'\n</IfModule>\n';
+  if(bad('MTH-01'))o+='\n<IfModule mod_rewrite.c>\nRewriteEngine On\nRewriteCond %{HTTPS} off\nRewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]\n</IfModule>\n';
+  if(bad('INJ-11'))o+='\nOptions -Indexes\n';
+  const d=[];
+  if(bad('DNS-01'))d.push(`TXT  @        "v=spf1 -all"      ; ganti dengan include penyedia email bila Anda mengirim email`);
+  if(bad('DNS-02'))d.push(`TXT  _dmarc   "v=DMARC1; p=quarantine; rua=mailto:dmarc@${DOM}"`);
+  if(bad('DNS-04'))d.push(`CAA  @        0 issue "letsencrypt.org"`);
+  if(d.length)o+='\n# ===== DNS =====\n'+d.join('\n')+'\n';
+  return o||'# Tidak ada rekomendasi konfigurasi otomatis — semua kontrol utama lolos.';
+}
+$('#bPrint').onclick=()=>window.print();
+$('#bJson').onclick=()=>{const b=new Blob([JSON.stringify({target:DOM,time:new Date().toISOString(),score:calc(),results:RES},null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`secscan-${DOM}.json`;a.click()};
+$('#bCopy').onclick=()=>navigator.clipboard.writeText($('#snip').textContent);
+</script></body></html>

@@ -1,0 +1,9 @@
+# Local secret configuration; create from config.example.php.
+/config.local.php
+
+# Runtime rate-limit state.
+/data/rl_*.json
+
+# Local/editor noise.
+.DS_Store
+Thumbs.db

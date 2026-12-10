@@ -41,6 +41,7 @@ th{font-size:11px;text-transform:uppercase;color:var(--mu);background:#0b1426}td
   <button id="bStart">Generate Token</button>
   <div id="tokbox" class="hide" style="margin-top:14px">
     <p><b>2 · Buktikan kepemilikan</b> — pilih salah satu:</p>
+    <p class="legal">Ini berbeda dari <code>config.local.php</code>: bukti di bawah harus dipasang pada root domain target.</p>
     <p><b>A.</b> Buat file <code id="fname"></code> di root website (<code>htdocs/</code>), isi <u>persis</u> hanya token ini:<br><code id="ftok"></code></p>
     <p><b>B.</b> Atau tambahkan DNS TXT <code id="dnsn"></code> = <code id="dnsv"></code></p>
     <button id="bVerify">Verifikasi &amp; Mulai Scan</button> <span id="vmsg" class="mu"></span>
@@ -77,15 +78,21 @@ let DOM='',TOK='',TICKET='',PLAN=[],RES=[];
 async function api(action,p={}){
   const r=await fetch('api.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...p})});
   const t=await r.text();
-  try{return JSON.parse(t)}catch(e){throw new Error('Respons non-JSON (timeout / challenge anti-bot hosting): '+t.slice(0,100))}
+  try{return JSON.parse(t)}catch(e){
+    const type=r.headers.get('content-type')||'tanpa Content-Type';
+    const body=t.trim()?t.replace(/\s+/g,' ').slice(0,180):'(body kosong)';
+    throw new Error(`API tidak mengirim JSON (HTTP ${r.status}; ${type}). ${body}`);
+  }
 }
 $('#bStart').onclick=async()=>{
-  const r=await api('start',{domain:$('#domain').value,key:$('#key').value});
-  if(!r.ok) return alert(r.error);
-  DOM=r.domain;TOK=r.token;
-  $('#fname').textContent='secscan-'+TOK+'.txt';$('#ftok').textContent=TOK;
-  $('#dnsn').textContent='_secscan.'+DOM;$('#dnsv').textContent='secscan-verify='+TOK;
-  $('#tokbox').classList.remove('hide');
+  try{
+    const r=await api('start',{domain:$('#domain').value,key:$('#key').value});
+    if(!r.ok) return alert(r.error);
+    DOM=r.domain;TOK=r.token;
+    $('#fname').textContent='secscan-'+TOK+'.txt';$('#ftok').textContent=TOK;
+    $('#dnsn').textContent='_secscan.'+DOM;$('#dnsv').textContent='secscan-verify='+TOK;
+    $('#tokbox').classList.remove('hide');
+  }catch(e){alert(e.message)}
 };
 $('#bVerify').onclick=async()=>{
   $('#vmsg').textContent='Memverifikasi…';$('#bVerify').disabled=true;

@@ -55,18 +55,30 @@ function chk_ticket(string $t):?string{
 }
 
 /* ───────────── DNS over HTTPS ───────────── */
-function doh(string $name,string $type,bool $dnssec=false):array{
+function doh(string $name,string $type,bool $dnssec=false,int $timeout=6):array{
+  $timeout=max(1,min(8,$timeout)); $connectTimeout=min(4,$timeout);
   foreach(['https://dns.google/resolve','https://cloudflare-dns.com/dns-query'] as $ep){
     $ch=curl_init($ep.'?name='.rawurlencode($name).'&type='.rawurlencode($type).($dnssec?'&do=1':''));
-    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>6,CURLOPT_CONNECTTIMEOUT=>4,
+    curl_setopt_array($ch,[CURLOPT_RETURNTRANSFER=>true,CURLOPT_TIMEOUT=>$timeout,CURLOPT_CONNECTTIMEOUT=>$connectTimeout,
       CURLOPT_HTTPHEADER=>['Accept: application/dns-json'],CURLOPT_USERAGENT=>UA]);
     $b=curl_exec($ch); $code=curl_getinfo($ch,CURLINFO_RESPONSE_CODE); curl_close($ch);
     if($b&&$code===200){ $j=json_decode($b,true); if(is_array($j)&&isset($j['Status'])) return $j; }
   }
   return ['Status'=>2,'Answer'=>[],'fail'=>true];
 }
-function txt_records(string $name):array{
-  $o=[]; foreach((doh($name,'TXT')['Answer']??[]) as $a) if(($a['type']??0)==16) $o[]=trim(str_replace('" "','',$a['data']),'"');
+function txt_records(string $name,int $timeout=6):array{
+  $o=[];
+  if(function_exists('dns_get_record')&&defined('DNS_TXT')){
+    $records=@dns_get_record($name,DNS_TXT)?:[];
+    foreach($records as $r){
+      $txt=(string)($r['txt']??'');
+      if($txt===''&&isset($r['entries'])&&is_array($r['entries'])) $txt=implode('',array_map('strval',$r['entries']));
+      if($txt!=='') $o[]=trim($txt,'"');
+    }
+    if($o) return $o;
+  }
+  foreach((doh($name,'TXT',false,$timeout)['Answer']??[]) as $a)
+    if(($a['type']??0)==16) $o[]=trim(str_replace('" "','',$a['data']),'"');
   return $o;
 }
 function caa_dec(string $d):string{
@@ -99,9 +111,10 @@ function run_batch(string $host,string $ip,array $chunk):array{
   $mh=curl_multi_init(); $H=[];
   foreach($chunk as $i=>$q){
     $sc=$q['scheme']??'https'; $port=$sc==='https'?443:80; $max=(int)($q['max']??300000);
+    $timeout=max(1,min(20,(int)($q['timeout']??9))); $connectTimeout=min(5,$timeout);
     $s=new stdClass; $s->hm=[]; $s->body=''; $s->tr=false;
     $ch=curl_init($sc.'://'.$host.$q['path']);
-    $o=[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>5,CURLOPT_TIMEOUT=>9,
+    $o=[CURLOPT_FOLLOWLOCATION=>false,CURLOPT_CONNECTTIMEOUT=>$connectTimeout,CURLOPT_TIMEOUT=>$timeout,
       CURLOPT_SSL_VERIFYPEER=>false,CURLOPT_SSL_VERIFYHOST=>0,CURLOPT_USERAGENT=>UA,
       CURLOPT_RESOLVE=>["$host:$port:$ip"],CURLOPT_ENCODING=>'',
       CURLOPT_PROTOCOLS=>CURLPROTO_HTTP|CURLPROTO_HTTPS,
@@ -156,12 +169,15 @@ function looks_html(string $b):bool{ return (bool)preg_match('/^\s*<(!doctype|ht
 /* ───────────── verifikasi kepemilikan ───────────── */
 function verify_owner(string $d):array{
   $t=tok($d); $why=[];
-  foreach(['/secscan-'.$t.'.txt','/.well-known/secscan-'.$t.'.txt'] as $p){
-    $r=http_req($d,$p,['max'=>512]); $b=trim($r['body']);
+  $paths=['/secscan-'.$t.'.txt','/.well-known/secscan-'.$t.'.txt'];
+  $reqs=[]; foreach($paths as $p) $reqs[]=['path'=>$p,'max'=>512,'timeout'=>5];
+  foreach(http_multi($d,$reqs) as $i=>$r){
+    $b=trim($r['body']);
     if($r['code']===200&&($b===$t||$b==='secscan-verify='.$t)) return ['ok'=>true,'m'=>'file'];   // harus EXACT (anti reflected-404)
-    $why[]=$p.' → '.($r['code']?:$r['err']);
+    $why[]=$paths[$i].' → '.($r['code']?:$r['err']);
   }
-  foreach([$d,'_secscan.'.$d] as $n) foreach(txt_records($n) as $x) if(trim($x)==='secscan-verify='.$t) return ['ok'=>true,'m'=>'dns'];
+  foreach(['_secscan.'.$d,$d] as $n)
+    foreach(txt_records($n,3) as $x) if(trim($x)==='secscan-verify='.$t) return ['ok'=>true,'m'=>'dns'];
   return ['ok'=>false,'why'=>'token tidak ditemukan ('.implode('; ',$why).')'];
 }
 
@@ -574,6 +590,9 @@ if(!is_string($secret)||!preg_match('/\A[a-f0-9]{64}\z/i',$secret)){
 if(!is_dir(DATA_DIR)||!is_writable(DATA_DIR)){
   out(['ok'=>false,'error'=>'Folder data/ tidak ada atau tidak dapat ditulis PHP. Buat folder data/ dan atur izin yang sesuai (umumnya 755).'],500);
 }
+if(!function_exists('curl_init')||!function_exists('curl_multi_init')){
+  out(['ok'=>false,'error'=>'Ekstensi PHP cURL tidak aktif. Aktifkan cURL pada pengaturan PHP hosting lalu muat ulang halaman.'],503);
+}
 $needKey=fn()=>($CFG['access_key']??'')!==''&&!hash_equals((string)$CFG['access_key'],(string)($in['key']??''));
 
 if($act==='start'){
@@ -586,8 +605,13 @@ if($act==='verify'){
   if($needKey()) out(['ok'=>false,'error'=>'Access key salah.']);
   $d=norm_domain((string)($in['domain']??'')); if(!$d) out(['ok'=>false,'error'=>'Domain tidak valid.']);
   if(!rl('v|'.cip(),15,3600)) out(['ok'=>false,'error'=>'Terlalu banyak percobaan verifikasi.'],429);
-  if(!pub_ip($d)) out(['ok'=>false,'error'=>'Domain tidak resolve ke IP publik.']);
-  if($CFG['require_verify']){ $v=verify_owner($d); if(!$v['ok']) out(['ok'=>false,'error'=>'Verifikasi gagal: '.$v['why']]); }
+  try{
+    if(!pub_ip($d)) out(['ok'=>false,'error'=>'Domain tidak resolve ke IP publik.']);
+    if($CFG['require_verify']){ $v=verify_owner($d); if(!$v['ok']) out(['ok'=>false,'error'=>'Verifikasi gagal: '.$v['why']]); }
+  }catch(Throwable $e){
+    error_log('SecScan verification error: '.$e->getMessage());
+    out(['ok'=>false,'error'=>'Server gagal menyelesaikan verifikasi. Periksa cURL, DNS/koneksi keluar, dan PHP error log.'],500);
+  }
   out(['ok'=>true,'ticket'=>mk_ticket($d),'domain'=>$d,'plan'=>plan()]);
 }
 if($act==='run'){
